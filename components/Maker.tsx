@@ -9,6 +9,7 @@ import FrontView from "./FrontView";
 import ThreeView from "./ThreeView";
 import Iso from "./Iso";
 import BedView from "./BedView";
+import PhotoMeasure from "./PhotoMeasure";
 import DesignRow from "./DesignRow";
 
 type Props = { s: State; set: (p: Partial<State> | ((s: State) => Partial<State>)) => void; go: (v: string) => void };
@@ -77,6 +78,7 @@ export default function Maker({ s, set, go }: Props) {
   const machine = machineOf(s);
   const color = colorOf(s);
   const [view, setView] = useState<"3d" | "front">("3d");
+  const [photoFor, setPhotoFor] = useState<string | null>(null);
 
   const fit = useMemo(() => bestFit(items, space, bed, s.heavyLow), [JSON.stringify(items.map((i) => [i.id, i.d, i.h])), JSON.stringify(space), JSON.stringify(bed), s.heavyLow]);
   const chosen = s.auto && fit.best ? fit.best.shape : s.shape;
@@ -231,7 +233,7 @@ export default function Maker({ s, set, go }: Props) {
           {step === 2 && (
             <>
               <h2>Check the sizes</h2>
-              <p className="lead">Pick the standard size, or slide to your own measurements.</p>
+              <p className="lead">Pick the standard size, slide to your own, or measure it from a photo with a card next to it.</p>
               <div className="sizes">
                 {items.map((i) => {
                   const o = OBJ[i.id];
@@ -258,7 +260,24 @@ export default function Maker({ s, set, go }: Props) {
                         <Chip on={z.n === -1} onClick={() => setZ({ n: -1 })}>
                           My own
                         </Chip>
+                        <button type="button" className="chip photoChip" aria-expanded={photoFor === i.id} onClick={() => setPhotoFor(photoFor === i.id ? null : i.id)}>
+                          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinejoin="round" aria-hidden="true">
+                            <path d="M3 8h4l2-3h6l2 3h4v12H3Z" />
+                            <circle cx="12" cy="13" r="4" />
+                          </svg>
+                          From a photo
+                        </button>
                       </div>
+                      {photoFor === i.id && (
+                        <PhotoMeasure
+                          name={o.name}
+                          onClose={() => setPhotoFor(null)}
+                          onUse={(d, h) => {
+                            setZ({ n: -1, d, h });
+                            setPhotoFor(null);
+                          }}
+                        />
+                      )}
                       {z.n === -1 && (
                         <div className="nums two">
                           <Num id={"d-" + i.id} label="Widest part" value={z.d} min={30} max={250} onChange={(d) => setZ({ d })} />
