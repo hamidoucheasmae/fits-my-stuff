@@ -124,7 +124,7 @@ export default function Maker({ s, set, go }: Props) {
           ) : (
             <FrontView model={model} space={space} machine={machine} color={color} />
           )}
-          <p className="stageNote">{step === 5 ? "Real 3D view to scale. Drag to turn it, pinch or scroll to zoom." : "Front view, to scale. Dashed box = your space."}</p>
+          {step !== 5 && <p className="stageNote">Front view, to scale. Dashed box = your space.</p>}
         </div>
 
         <div className="panel">

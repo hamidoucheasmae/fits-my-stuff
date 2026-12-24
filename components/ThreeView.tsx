@@ -480,6 +480,7 @@ export default function ThreeView({ model, color, name, showItems }: Props) {
     );
 
   return (
+    <>
     <div className="three">
       <div ref={box} className="threeCanvas" />
       {!ready && <p className="threeWait">Loading the 3D view…</p>}
@@ -489,5 +490,7 @@ export default function ThreeView({ model, color, name, showItems }: Props) {
         </button>
       )}
     </div>
+    <p className="stageNote">Real 3D view to scale. Drag to turn it, pinch or scroll to zoom.</p>
+    </>
   );
 }
