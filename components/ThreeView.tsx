@@ -3,13 +3,14 @@
 // kitchen corner (tiled wall, speckled counter), all built from the same
 // millimetres as the layout engine. three.js is loaded only on this step.
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import type * as T from "three";
-import type { Model, Placed } from "@/lib/layout";
-import Iso from "./Iso";
+import type { Model, Placed, Space } from "@/lib/layout";
 
 type Color = { top: string; left: string; right: string };
-type Props = { model: Model; color: Color; name: string; showItems: boolean };
+type Machine = { label: string; w: number; h: number; d: number } | null;
+export type Focus = "space" | "things";
+type Props = { model: Model | null; space: Space; machine: Machine; color: Color; name: string; showItems: boolean; focus: Focus; fallback?: ReactNode };
 
 type Kit = {
   THREE: typeof T;
@@ -18,10 +19,18 @@ type Kit = {
   camera: T.PerspectiveCamera;
   controls: import("three/examples/jsm/controls/OrbitControls.js").OrbitControls;
   RoundedBox: typeof import("three/examples/jsm/geometries/RoundedBoxGeometry.js").RoundedBoxGeometry;
+  CSS2DObject: typeof import("three/examples/jsm/renderers/CSS2DRenderer.js").CSS2DObject;
+  labels: import("three/examples/jsm/renderers/CSS2DRenderer.js").CSS2DRenderer;
   world: T.Group;
   key: T.DirectionalLight;
   dirty: boolean;
   home: () => void;
+  tex: { tiles?: T.Texture; speck?: T.Texture };
+  shown: Set<string>; // things already in the scene, so only new ones drop in
+  anims: { obj: T.Object3D; y: number; t0: number }[];
+  view?: { focus: Focus; rad: number };
+  tween?: { t0: number; from: [T.Vector3, T.Vector3]; to: [T.Vector3, T.Vector3] };
+  still: boolean; // reduced motion
 };
 
 // Seeded random, so the speckles and tiles look the same on every visit.
@@ -247,111 +256,256 @@ function buildObject(THREE: typeof T, p: Placed): T.Group {
   return g;
 }
 
-function buildWorld(k: Kit, model: Model, color: Color, showItems: boolean) {
+function dashedBox(THREE: typeof T, x0: number, x1: number, y0: number, y1: number, z0: number, z1: number, color: string, top: boolean) {
+  const g = new THREE.Group();
+  const mat = new THREE.MeshBasicMaterial({ color });
+  const t = 2.4;
+  const edge = (a: T.Vector3, b: T.Vector3) => {
+    const len = a.distanceTo(b);
+    const dir = b.clone().sub(a).normalize();
+    const dash = 16;
+    const gap = 10;
+    for (let s0 = 0; s0 < len; s0 += dash + gap) {
+      const l = Math.min(dash, len - s0);
+      const m = new THREE.Mesh(new THREE.BoxGeometry(t, l, t), mat);
+      m.position.copy(a).addScaledVector(dir, s0 + l / 2);
+      m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
+      g.add(m);
+    }
+  };
+  const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
+  const ring = (y: number) => {
+    edge(V(x0, y, z0), V(x1, y, z0));
+    edge(V(x1, y, z0), V(x1, y, z1));
+    edge(V(x1, y, z1), V(x0, y, z1));
+    edge(V(x0, y, z1), V(x0, y, z0));
+  };
+  ring(y0 + 1.5);
+  if (top) {
+    ring(y1);
+    [[x0, z0], [x1, z0], [x1, z1], [x0, z1]].forEach(([x, z]) => edge(V(x, y0, z), V(x, y1, z)));
+  }
+  return g;
+}
+
+function machineMesh(k: Kit, m: NonNullable<Machine>) {
   const { THREE, RoundedBox } = k;
+  const g = new THREE.Group();
+  const body = new THREE.MeshStandardMaterial({ color: "#2b2d31", roughness: 0.45, metalness: 0.15 });
+  const metal = new THREE.MeshStandardMaterial({ color: "#b9bcc0", roughness: 0.3, metalness: 0.85 });
+  const add = (geo: T.BufferGeometry, mat: T.Material, x: number, y: number, z: number) => {
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.position.set(x, y, z);
+    mesh.castShadow = mesh.receiveShadow = true;
+    g.add(mesh);
+    return mesh;
+  };
+  const { w, h, d } = m;
+  add(new RoundedBox(w, h * 0.06, d, 3, 4), body, 0, h * 0.03, d / 2);
+  add(new RoundedBox(w, h, d * 0.5, 4, 8), body, 0, h / 2, d * 0.25);
+  add(new RoundedBox(w, h * 0.26, d, 4, 8), body, 0, h * 0.87, d / 2);
+  add(new THREE.CylinderGeometry(w * 0.32, w * 0.32, 3, 40), metal, 0, h * 0.062, d * 0.7);
+  const ring = add(new THREE.TorusGeometry(w * 0.12, 2.4, 10, 40), new THREE.MeshStandardMaterial({ color: "#ffffff", emissive: "#9fd8ff", emissiveIntensity: 0.6 }), 0, h * 0.87, d + 1);
+  ring.castShadow = false;
+  return g;
+}
+
+function label(k: Kit, text: string, cls: string, x: number, y: number, z: number) {
+  const el = document.createElement("div");
+  el.className = "tLabel " + cls;
+  el.textContent = text;
+  const o = new k.CSS2DObject(el);
+  o.position.set(x, y, z);
+  return o;
+}
+
+function buildWorld(k: Kit, p: Props) {
+  const { THREE, RoundedBox } = k;
+  const { model, space, machine, color, showItems, focus } = p;
   const world = k.world;
   world.traverse((o) => {
     const m = o as T.Mesh;
     if (m.geometry) m.geometry.dispose();
+    if ((o as unknown as { isCSS2DObject?: boolean }).isCSS2DObject) (o as unknown as { element: HTMLElement }).element.remove();
   });
   world.clear();
-  const { W, D } = model;
-  const X = (x: number) => x - W / 2;
-  const Z = (y: number) => y - D / 2;
+  k.anims = [];
+
+  // Frame: the wall is z = 0, things come forward (+z), the space starts at its left edge.
+  const W = model ? model.W : 0;
+  const D = model ? model.D : 0;
+  const openTop = space.h <= 0;
+  const top = model ? (showItems ? model.top : model.H) : 0;
+  const orgX = machine && machine.w ? machine.w + 10 : 0;
+  const left = -space.w / 2;
+  const X = (x: number) => left + orgX + x;
+  const Z = (y: number) => y + 0.5;
+  const bad = model ? !model.fitsSpace : false;
 
   // Kitchen corner
-  const span = Math.max(W * 2.6, 760);
-  const deep = Math.max(D * 2.6, 480);
-  const wallH = Math.max(model.top * 1.8, 420);
-  const tiles = tilesTexture(THREE);
-  tiles.repeat.set(span / 120, wallH / 120);
-  const wall = new THREE.Mesh(new THREE.PlaneGeometry(span, wallH), new THREE.MeshStandardMaterial({ map: tiles, roughness: 0.35 }));
-  wall.position.set(0, wallH / 2, -D / 2 - 1);
+  const spanW = Math.max(space.w, orgX + W) * 2.2 + 300;
+  const deep = Math.max(space.d, D) * 2.4 + 200;
+  const wallH = Math.max(openTop ? 0 : space.h + 260, top * 1.8, machine ? machine.h + 160 : 0, 520);
+  k.tex.tiles = k.tex.tiles || tilesTexture(THREE);
+  k.tex.speck = k.tex.speck || speckleTexture(THREE);
+  const tiles = k.tex.tiles.clone();
+  tiles.needsUpdate = true;
+  tiles.repeat.set(spanW / 120, wallH / 120);
+  const wall = new THREE.Mesh(new THREE.PlaneGeometry(spanW, wallH), new THREE.MeshStandardMaterial({ map: tiles, roughness: 0.35 }));
+  wall.position.set(0, wallH / 2, 0);
   wall.receiveShadow = true;
   world.add(wall);
-  const speck = speckleTexture(THREE);
-  speck.repeat.set(span / 260, deep / 260);
-  const counter = new THREE.Mesh(new THREE.BoxGeometry(span, 30, deep), new THREE.MeshStandardMaterial({ map: speck, roughness: 0.6 }));
-  counter.position.set(0, -15, -D / 2 - 1 + deep / 2);
+  const speck = k.tex.speck.clone();
+  speck.needsUpdate = true;
+  speck.repeat.set(spanW / 260, deep / 260);
+  const counter = new THREE.Mesh(new THREE.BoxGeometry(spanW, 30, deep), new THREE.MeshStandardMaterial({ map: speck, roughness: 0.6 }));
+  counter.position.set(0, -15, deep / 2);
   counter.receiveShadow = true;
   world.add(counter);
 
-  // The organizer, in the chosen filament colour
-  const pla = new THREE.MeshStandardMaterial({ color: color.top, roughness: 0.48, metalness: 0 });
-  model.boxes.forEach((b) => {
-    const w = b.x1 - b.x0;
-    const dp = b.y1 - b.y0;
-    const hh = b.z1 - b.z0;
-    const inBox = model.placed.filter((p) => Math.abs(p.surf - b.z1) < 0.6 && p.y >= b.y0 && p.y <= b.y1);
-    if (b.wells && b.wells.length) {
-      const sink = Math.max(b.z0 + 2, Math.min(b.z1 - 3, ...inBox.map((p) => p.z)));
-      const base = new THREE.Mesh(new RoundedBox(w, sink - b.z0, dp, 3, Math.min(2.5, (sink - b.z0) / 2.2)), pla);
-      base.position.set(X(b.x0 + w / 2), (b.z0 + sink) / 2, Z(b.y0 + dp / 2));
-      const shape = new THREE.Shape();
-      const e = 1;
-      shape.moveTo(X(b.x0) + e, D / 2 - b.y0 - e);
-      shape.lineTo(X(b.x1) - e, D / 2 - b.y0 - e);
-      shape.lineTo(X(b.x1) - e, D / 2 - b.y1 + e);
-      shape.lineTo(X(b.x0) + e, D / 2 - b.y1 + e);
-      shape.closePath();
-      b.wells.forEach((wl) => {
-        const hole = new THREE.Path();
-        hole.absarc(X(wl.x), D / 2 - wl.y, wl.r, 0, Math.PI * 2, true);
-        shape.holes.push(hole);
-      });
-      const geo = new THREE.ExtrudeGeometry(shape, { depth: b.z1 - sink - 2 * e, bevelEnabled: true, bevelThickness: e, bevelSize: e, bevelSegments: 2, curveSegments: 40 });
-      geo.rotateX(-Math.PI / 2);
-      geo.translate(0, sink + e, 0);
-      const top = new THREE.Mesh(geo, pla);
-      [base, top].forEach((m) => {
-        m.castShadow = m.receiveShadow = true;
-        world.add(m);
-      });
-    } else {
-      const m = new THREE.Mesh(new RoundedBox(w, hh, dp, 3, Math.min(2, Math.min(w, hh, dp) / 2.2)), pla);
-      m.position.set(X(b.x0 + w / 2), b.z0 + hh / 2, Z(b.y0 + dp / 2));
-      m.castShadow = m.receiveShadow = true;
-      world.add(m);
-    }
-  });
-
-  if (showItems) {
-    model.placed.forEach((p) => {
-      const o = buildObject(THREE, p);
-      o.position.set(X(p.x + p.item.d / 2), p.z, Z(p.y));
-      world.add(o);
-    });
+  // Your space: a dashed box, and the cabinet above it when there is one
+  const spaceTop = openTop ? 0 : space.h;
+  world.add(dashedBox(THREE, left, left + space.w, 0, spaceTop, 0, space.d, bad ? "#f0447a" : "#2743e0", !openTop));
+  if (!openTop) {
+    const cab = new THREE.Mesh(
+      new RoundedBox(space.w + 60, 300, space.d, 3, 6),
+      new THREE.MeshStandardMaterial({ color: "#f4f1ea", roughness: 0.6, transparent: true, opacity: focus === "space" ? 0.5 : 0.28, depthWrite: false }),
+    );
+    cab.position.set(left + space.w / 2, space.h + 150, space.d / 2);
+    world.add(cab);
+  }
+  if (focus === "space") {
+    world.add(label(k, `${space.w} mm`, "tW", left + space.w / 2, 4, space.d + 24));
+    world.add(label(k, `${space.d} mm`, "tD", left - 20, 4, space.d / 2));
+    world.add(label(k, openTop ? "Open above" : `${space.h} mm`, "tH", left + space.w, openTop ? 30 : space.h / 2, space.d));
   }
 
-  // Light and camera framed on this organizer
-  const top = showItems ? model.top : model.H;
-  const rad = Math.sqrt(W * W + D * D + top * top) / 2;
+  // The machine that is already there
+  if (machine) {
+    const m = machineMesh(k, machine);
+    m.position.set(left + machine.w / 2, 0, 0);
+    world.add(m);
+    world.add(label(k, machine.label, "tM", left + machine.w / 2, Math.min(machine.h, (spaceTop || machine.h) - 10) + 18, machine.d * 0.6));
+  }
+
+  // The organizer, in the chosen filament colour
+  if (model) {
+    const pla = new THREE.MeshStandardMaterial({ color: color.top, roughness: 0.48, metalness: 0 });
+    model.boxes.forEach((b) => {
+      const w = b.x1 - b.x0;
+      const dp = b.y1 - b.y0;
+      const hh = b.z1 - b.z0;
+      const inBox = model.placed.filter((q) => Math.abs(q.surf - b.z1) < 0.6 && q.y >= b.y0 && q.y <= b.y1);
+      if (b.wells && b.wells.length) {
+        const sink = Math.max(b.z0 + 2, Math.min(b.z1 - 3, ...inBox.map((q) => q.z)));
+        const base = new THREE.Mesh(new RoundedBox(w, sink - b.z0, dp, 3, Math.min(2.5, (sink - b.z0) / 2.2)), pla);
+        base.position.set(X(b.x0 + w / 2), (b.z0 + sink) / 2, Z(b.y0 + dp / 2));
+        const shape = new THREE.Shape();
+        const e = 1;
+        // shape space: (x, -z), extruded upwards after rotateX(-90deg)
+        shape.moveTo(X(b.x0) + e, -Z(b.y0) - e);
+        shape.lineTo(X(b.x1) - e, -Z(b.y0) - e);
+        shape.lineTo(X(b.x1) - e, -Z(b.y1) + e);
+        shape.lineTo(X(b.x0) + e, -Z(b.y1) + e);
+        shape.closePath();
+        b.wells.forEach((wl) => {
+          const hole = new THREE.Path();
+          hole.absarc(X(wl.x), -Z(wl.y), wl.r, 0, Math.PI * 2, true);
+          shape.holes.push(hole);
+        });
+        const geo = new THREE.ExtrudeGeometry(shape, { depth: b.z1 - sink - 2 * e, bevelEnabled: true, bevelThickness: e, bevelSize: e, bevelSegments: 2, curveSegments: 40 });
+        geo.rotateX(-Math.PI / 2);
+        geo.translate(0, sink + e, 0);
+        const topPart = new THREE.Mesh(geo, pla);
+        [base, topPart].forEach((m) => {
+          m.castShadow = m.receiveShadow = true;
+          world.add(m);
+        });
+      } else {
+        const m = new THREE.Mesh(new RoundedBox(w, hh, dp, 3, Math.min(2, Math.min(w, hh, dp) / 2.2)), pla);
+        m.position.set(X(b.x0 + w / 2), b.z0 + hh / 2, Z(b.y0 + dp / 2));
+        m.castShadow = m.receiveShadow = true;
+        world.add(m);
+      }
+    });
+
+    const now = performance.now();
+    const seen = new Set<string>();
+    if (showItems) {
+      const count: Record<string, number> = {};
+      model.placed.forEach((q) => {
+        const n = (count[q.item.id] = (count[q.item.id] || 0) + 1);
+        const id = q.item.id + n;
+        seen.add(id);
+        const o = buildObject(THREE, q);
+        o.position.set(X(q.x + q.item.d / 2), q.z, Z(q.y));
+        world.add(o);
+        if (!k.still && k.shown.size && !k.shown.has(id)) {
+          o.scale.setScalar(0.01);
+          k.anims.push({ obj: o, y: q.z, t0: now });
+        }
+      });
+    }
+    k.shown = seen;
+  }
+
+  // Light and camera: frame the space on step 1, the organizer after that
+  const frameSpace = focus === "space" || !model;
+  const bx0 = frameSpace ? left : X(0);
+  const bx1 = frameSpace ? Math.max(left + space.w, X(W)) : X(W);
+  const by1 = frameSpace ? Math.max(openTop ? 0 : space.h + 40, top, machine ? Math.min(machine.h, openTop ? machine.h : space.h) : 0, 200) : Math.max(top, 60);
+  const bz1 = frameSpace ? Math.max(space.d, D) : D;
+  const c = new THREE.Vector3((bx0 + bx1) / 2, by1 * 0.42, bz1 / 2);
+  const rad = Math.sqrt((bx1 - bx0) ** 2 + by1 ** 2 + bz1 ** 2) / 2;
   const sc = k.key.shadow.camera;
-  sc.left = sc.bottom = -rad * 1.6;
-  sc.right = sc.top = rad * 1.6;
+  sc.left = sc.bottom = -rad * 1.8;
+  sc.right = sc.top = rad * 1.8;
   sc.near = 10;
-  sc.far = rad * 8;
+  sc.far = rad * 10;
   sc.updateProjectionMatrix();
-  k.key.position.set(-rad * 1.2, rad * 2.6, rad * 2.2);
-  k.key.target.position.set(0, top * 0.3, 0);
-  k.home = () => {
+  k.key.position.set(c.x - rad * 1.2, rad * 2.8, c.z + rad * 2.4);
+  k.key.target.position.copy(c);
+
+  const goal = () => {
     const cam = k.camera;
-    const dist = (rad / Math.sin(((cam.fov / 2) * Math.PI) / 180)) * 0.92;
-    const dir = new THREE.Vector3(0.62, 0.5, 1).normalize();
-    k.controls.target.set(0, top * 0.42, 0);
-    cam.position.copy(k.controls.target).addScaledVector(dir, dist);
-    k.controls.minDistance = rad * 1.1;
-    k.controls.maxDistance = dist * 2;
+    const vf = (cam.fov * Math.PI) / 180;
+    const hf = 2 * Math.atan(Math.tan(vf / 2) * cam.aspect);
+    const dist = (rad / Math.sin(Math.min(vf, hf) / 2)) * (frameSpace ? 0.92 : 1.12);
+    const dir = new THREE.Vector3(0.55, 0.5, 1).normalize();
+    k.controls.minDistance = rad * 0.9;
+    k.controls.maxDistance = dist * 2.2;
     cam.near = 5;
-    cam.far = dist * 10;
+    cam.far = dist * 12;
     cam.updateProjectionMatrix();
-    k.controls.update();
+    return [c.clone().addScaledVector(dir, dist), c.clone()] as [T.Vector3, T.Vector3];
+  };
+  k.home = () => {
+    const [pos, tgt] = goal();
+    if (k.still) {
+      k.camera.position.copy(pos);
+      k.controls.target.copy(tgt);
+      k.controls.update();
+    } else k.tween = { t0: performance.now(), from: [k.camera.position.clone(), k.controls.target.clone()], to: [pos, tgt] };
     k.dirty = true;
   };
-  k.home();
+  // Move the camera only when the view changes a lot, so dragging a size slider keeps your angle.
+  const last = k.view;
+  if (!last) {
+    const [pos, tgt] = goal();
+    k.camera.position.copy(pos);
+    k.controls.target.copy(tgt);
+    k.controls.update();
+  } else if (last.focus !== focus || Math.abs(rad - last.rad) / last.rad > 0.3) k.home();
+  else goal();
+  k.view = { focus, rad };
 }
 
-export default function ThreeView({ model, color, name, showItems }: Props) {
+export default function ThreeView(props: Props) {
+  const { name, fallback } = props;
+  const latest = useRef(props);
+  latest.current = props;
+  // Rebuild only when something that shows changes (not on every keystroke elsewhere).
+  const sig = JSON.stringify([props.model && [props.model.boxes, props.model.placed.map((q) => [q.item.id, q.item.d, q.item.h, q.x, q.y, q.z, q.surf]), props.model.fitsSpace], props.space, props.machine, props.color.top, props.showItems, props.focus]);
   const box = useRef<HTMLDivElement>(null);
   const kit = useRef<Kit | null>(null);
   const [ready, setReady] = useState(false);
@@ -372,6 +526,7 @@ export default function ThreeView({ model, color, name, showItems }: Props) {
         const { OrbitControls } = await import("three/examples/jsm/controls/OrbitControls.js");
         const { RoundedBoxGeometry } = await import("three/examples/jsm/geometries/RoundedBoxGeometry.js");
         const { RoomEnvironment } = await import("three/examples/jsm/environments/RoomEnvironment.js");
+        const { CSS2DRenderer, CSS2DObject } = await import("three/examples/jsm/renderers/CSS2DRenderer.js");
         if (stop || !box.current) return;
         const el = box.current;
         const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
@@ -382,6 +537,9 @@ export default function ThreeView({ model, color, name, showItems }: Props) {
         renderer.toneMappingExposure = 1;
         renderer.outputColorSpace = THREE.SRGBColorSpace;
         el.appendChild(renderer.domElement);
+        const labels = new CSS2DRenderer();
+        labels.domElement.className = "threeLabels";
+        el.appendChild(labels.domElement);
         renderer.domElement.setAttribute("aria-label", `3D view of ${name}. Drag to turn it.`);
         renderer.domElement.setAttribute("role", "img");
 
@@ -414,13 +572,15 @@ export default function ThreeView({ model, color, name, showItems }: Props) {
 
         const world = new THREE.Group();
         scene.add(world);
-        const k: Kit = { THREE, renderer, scene, camera, controls, RoundedBox: RoundedBoxGeometry, world, key, dirty: true, home: () => {} };
+        const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        const k: Kit = { THREE, renderer, scene, camera, controls, RoundedBox: RoundedBoxGeometry, CSS2DObject, labels, world, key, dirty: true, home: () => {}, tex: {}, shown: new Set(), anims: [], still };
         kit.current = k;
 
         const size = () => {
           const w = el.clientWidth || 600;
           const h = Math.round(Math.min(Math.max(w * 0.78, 320), 560));
           renderer.setSize(w, h);
+          labels.setSize(w, h);
           camera.aspect = w / h;
           camera.updateProjectionMatrix();
           k.dirty = true;
@@ -431,10 +591,31 @@ export default function ThreeView({ model, color, name, showItems }: Props) {
         controls.addEventListener("change", () => (k.dirty = true));
         const loop = () => {
           raf = requestAnimationFrame(loop);
+          const now = performance.now();
+          if (k.tween) {
+            const t = Math.min(1, (now - k.tween.t0) / 700);
+            const e = 1 - Math.pow(1 - t, 3);
+            camera.position.lerpVectors(k.tween.from[0], k.tween.to[0], e);
+            controls.target.lerpVectors(k.tween.from[1], k.tween.to[1], e);
+            if (t >= 1) k.tween = undefined;
+            k.dirty = true;
+          }
+          if (k.anims.length) {
+            k.anims = k.anims.filter((a) => {
+              const t = Math.min(1, (now - a.t0) / 520);
+              const c1 = 1.70158;
+              const back = 1 + (c1 + 1) * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2);
+              a.obj.scale.setScalar(Math.max(0.01, back));
+              a.obj.position.y = a.y + (1 - t) * (1 - t) * 90;
+              return t < 1;
+            });
+            k.dirty = true;
+          }
           controls.update();
           if (k.dirty) {
             k.dirty = false;
             renderer.render(scene, camera);
+            labels.render(scene, camera);
           }
         };
         loop();
@@ -454,6 +635,7 @@ export default function ThreeView({ model, color, name, showItems }: Props) {
         k.world.traverse((o) => (o as T.Mesh).geometry?.dispose());
         k.renderer.dispose();
         k.renderer.domElement.remove();
+        k.labels.domElement.remove();
       }
       kit.current = null;
     };
@@ -463,18 +645,18 @@ export default function ThreeView({ model, color, name, showItems }: Props) {
   useEffect(() => {
     const k = kit.current;
     if (!ready || !k) return;
-    buildWorld(k, model, color, showItems);
+    buildWorld(k, latest.current);
     k.dirty = true;
-  }, [ready, model, color, showItems]);
+  }, [ready, sig]);
 
   if (failed)
     return (
       <>
-        <Iso model={model} color={color} name={name} showItems={showItems} />
+        {fallback}
         <p className="threeOff">
           {failed === "webgl"
-            ? "This browser can't show the real 3D view (WebGL is off), so here is the drawn one."
-            : "The real 3D view didn't load, so here is the drawn one."}
+            ? "This browser can't show the real 3D view (WebGL is off), so here is the drawn view."
+            : "The real 3D view didn't load, so here is the drawn view."}
         </p>
       </>
     );

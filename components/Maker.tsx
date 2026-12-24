@@ -1,5 +1,5 @@
 "use client";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { OBJECTS, OBJ, MACHINES, PRINTERS, SPACE_PRESETS, COLORS } from "@/lib/objects";
 import { DESIGNS } from "@/lib/designs";
 import { SHAPES, build, bestFit, type Model } from "@/lib/layout";
@@ -7,6 +7,7 @@ import { itemsOf, spaceOf, machineOf, bedOf, colorOf, type State } from "@/lib/s
 import { ObjectIcon } from "./Art";
 import FrontView from "./FrontView";
 import ThreeView from "./ThreeView";
+import Iso from "./Iso";
 import BedView from "./BedView";
 import DesignRow from "./DesignRow";
 
@@ -75,6 +76,7 @@ export default function Maker({ s, set, go }: Props) {
   const bed = bedOf(s);
   const machine = machineOf(s);
   const color = colorOf(s);
+  const [view, setView] = useState<"3d" | "front">("3d");
 
   const fit = useMemo(() => bestFit(items, space, bed, s.heavyLow), [JSON.stringify(items.map((i) => [i.id, i.d, i.h])), JSON.stringify(space), JSON.stringify(bed), s.heavyLow]);
   const chosen = s.auto && fit.best ? fit.best.shape : s.shape;
@@ -119,12 +121,27 @@ export default function Maker({ s, set, go }: Props) {
             {status}
             <span className="shapeName">{model ? SHAPES.find((x) => x.id === chosen)?.label : ""}</span>
           </div>
-          {step === 5 && model ? (
-            <ThreeView model={model} color={color} name={s.name} showItems={s.showItems} />
+          <div className="viewSwitch" role="group" aria-label="View">
+            <button type="button" aria-pressed={view === "3d"} onClick={() => setView("3d")}>3D</button>
+            <button type="button" aria-pressed={view === "front"} onClick={() => setView("front")}>Front, to scale</button>
+          </div>
+          {view === "3d" ? (
+            <ThreeView
+              model={model}
+              space={space}
+              machine={machine}
+              color={color}
+              name={s.name}
+              showItems={step === 5 ? s.showItems : true}
+              focus={step === 0 ? "space" : "things"}
+              fallback={step === 5 && model ? <Iso model={model} color={color} name={s.name} showItems={s.showItems} /> : <FrontView model={model} space={space} machine={machine} color={color} />}
+            />
           ) : (
-            <FrontView model={model} space={space} machine={machine} color={color} />
+            <>
+              <FrontView model={model} space={space} machine={machine} color={color} />
+              <p className="stageNote">Front view, to scale. Dashed box = your space.</p>
+            </>
           )}
-          {step !== 5 && <p className="stageNote">Front view, to scale. Dashed box = your space.</p>}
         </div>
 
         <div className="panel">
