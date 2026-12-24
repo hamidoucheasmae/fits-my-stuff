@@ -327,3 +327,11 @@ main { flex: 1; width: 100%; max-width: 1240px; margin: 0 auto; padding: 0 16px 
 .pmResult { display: flex; gap: 18px; margin-top: 10px; font-size: 16px; }
 .pmResult b { font: 800 28px/1 "Gabarito", sans-serif; }
 .pmActions { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+.machines { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.machineBtn { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; padding: 10px 12px; min-height: 56px; border: 2px solid var(--ink); border-radius: 14px; background: var(--card); color: var(--ink); cursor: pointer; font: inherit; }
+.machineBtn b { font-size: 15px; line-height: 1.2; }
+.machineBtn small { font-size: 12px; color: var(--soft); }
+.machineBtn.on { background: var(--ink); color: var(--bg); }
+.machineBtn.on small { color: inherit; opacity: 0.8; }
+.machineBtn:focus-visible { outline: 3px solid #2743e0; outline-offset: 2px; }
+.machineWarn { margin: 8px 0 0; padding: 8px 12px; border-radius: 12px; border: 2px solid #f0447a; font-size: 14px; font-weight: 600; }

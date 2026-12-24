@@ -8,7 +8,7 @@ import type * as T from "three";
 import type { Model, Placed, Space } from "@/lib/layout";
 
 type Color = { top: string; left: string; right: string };
-type Machine = { label: string; w: number; h: number; d: number } | null;
+type Machine = { label: string; w: number; h: number; d: number; kind?: string; body?: string } | null;
 export type Focus = "space" | "things";
 type Props = { model: Model | null; space: Space; machine: Machine; color: Color; name: string; showItems: boolean; focus: Focus; fallback?: ReactNode };
 
@@ -288,11 +288,15 @@ function dashedBox(THREE: typeof T, x0: number, x1: number, y0: number, y1: numb
   return g;
 }
 
+// A lifelike stand-in for each kind of machine, at its real size.
 function machineMesh(k: Kit, m: NonNullable<Machine>) {
   const { THREE, RoundedBox } = k;
   const g = new THREE.Group();
-  const body = new THREE.MeshStandardMaterial({ color: "#2b2d31", roughness: 0.45, metalness: 0.15 });
-  const metal = new THREE.MeshStandardMaterial({ color: "#b9bcc0", roughness: 0.3, metalness: 0.85 });
+  const body = new THREE.MeshStandardMaterial({ color: m.body || "#2b2d31", roughness: m.body === "#c9ccd1" ? 0.3 : 0.45, metalness: m.body === "#c9ccd1" ? 0.8 : 0.15 });
+  const dark = new THREE.MeshStandardMaterial({ color: "#1c1d20", roughness: 0.5 });
+  const metal = new THREE.MeshStandardMaterial({ color: "#c4c7cc", roughness: 0.28, metalness: 0.9 });
+  const glass = new THREE.MeshPhysicalMaterial({ color: "#ffffff", roughness: 0.05, transmission: 0.9, thickness: 2, transparent: true, opacity: 0.5 });
+  const glow = new THREE.MeshStandardMaterial({ color: "#ffffff", emissive: "#9fd8ff", emissiveIntensity: 0.6 });
   const add = (geo: T.BufferGeometry, mat: T.Material, x: number, y: number, z: number) => {
     const mesh = new THREE.Mesh(geo, mat);
     mesh.position.set(x, y, z);
@@ -300,13 +304,64 @@ function machineMesh(k: Kit, m: NonNullable<Machine>) {
     g.add(mesh);
     return mesh;
   };
+  const rb = (w: number, h: number, d: number, r = 6) => new RoundedBox(w, h, d, 4, Math.min(r, w / 3, h / 3, d / 3));
   const { w, h, d } = m;
-  add(new RoundedBox(w, h * 0.06, d, 3, 4), body, 0, h * 0.03, d / 2);
-  add(new RoundedBox(w, h, d * 0.5, 4, 8), body, 0, h / 2, d * 0.25);
-  add(new RoundedBox(w, h * 0.26, d, 4, 8), body, 0, h * 0.87, d / 2);
-  add(new THREE.CylinderGeometry(w * 0.32, w * 0.32, 3, 40), metal, 0, h * 0.062, d * 0.7);
-  const ring = add(new THREE.TorusGeometry(w * 0.12, 2.4, 10, 40), new THREE.MeshStandardMaterial({ color: "#ffffff", emissive: "#9fd8ff", emissiveIntensity: 0.6 }), 0, h * 0.87, d + 1);
-  ring.castShadow = false;
+  switch (m.kind) {
+    case "pod": {
+      // Back body full height, head over the cup, drip tray in front.
+      add(rb(w, h, d * 0.62, 10), body, 0, h / 2, d * 0.31);
+      add(rb(w, h * 0.3, d, 10), body, 0, h * 0.85, d / 2);
+      add(rb(w * 0.86, h * 0.05, d * 0.42, 3), dark, 0, h * 0.04, d * 0.79);
+      add(new THREE.CylinderGeometry(w * 0.06, w * 0.06, 3, 20), glow, 0, h * 1.0, d * 0.75);
+      break;
+    }
+    case "espresso": {
+      add(rb(w, h, d * 0.92, 8), body, 0, h / 2, d * 0.46);
+      add(rb(w * 0.9, h * 0.05, d * 0.25, 3), dark, 0, h * 0.04, d * 0.86);
+      // group head and portafilter with its handle
+      add(new THREE.CylinderGeometry(w * 0.13, w * 0.13, h * 0.08, 32), metal, 0, h * 0.6, d * 0.95);
+      const handle = add(new THREE.CylinderGeometry(9, 11, d * 0.38, 16), dark, w * 0.08, h * 0.56, d * 1.1);
+      handle.rotation.x = Math.PI / 2.3;
+      add(new THREE.CylinderGeometry(4, 4, h * 0.22, 10), metal, w * 0.38, h * 0.42, d * 0.95);
+      if (w > 300) {
+        // bean hopper on top
+        add(new THREE.CylinderGeometry(w * 0.16, w * 0.11, h * 0.2, 32), glass, -w * 0.25, h * 1.1, d * 0.4);
+        add(new THREE.CylinderGeometry(w * 0.17, w * 0.17, 6, 32), dark, -w * 0.25, h * 1.21, d * 0.4);
+      }
+      add(new THREE.CylinderGeometry(w * 0.07, w * 0.07, 3, 24), glow, w * 0.2, h * 0.82, d * 0.93).rotation.x = Math.PI / 2;
+      break;
+    }
+    case "auto": {
+      add(rb(w, h, d, 14), body, 0, h / 2, d / 2);
+      // recessed cup bay and tray
+      add(rb(w * 0.56, h * 0.42, 12, 4), dark, 0, h * 0.3, d - 2);
+      add(rb(w * 0.9, h * 0.04, d * 0.16, 3), metal, 0, h * 0.04, d * 0.94);
+      add(rb(w * 0.5, h * 0.1, 6, 3), glow, 0, h * 0.78, d + 1);
+      break;
+    }
+    case "filter": {
+      // base with hotplate, water tank at the back, arm and filter cone, glass jug
+      add(rb(w, h * 0.06, d, 6), body, 0, h * 0.03, d / 2);
+      add(rb(w * 0.42, h * 0.85, d * 0.42, 6), body, w * 0.29, h * 0.43, d * 0.21);
+      add(rb(w * 0.4, h * 0.55, d * 0.4, 6), glass, -w * 0.2, h * 0.62, d * 0.21);
+      add(rb(w * 0.5, h * 0.06, d * 0.3, 4), body, -w * 0.05, h * 0.9, d * 0.55);
+      add(new THREE.ConeGeometry(w * 0.15, h * 0.18, 32, 1, true), dark, -w * 0.12, h * 0.75, d * 0.6).rotation.x = Math.PI;
+      add(new THREE.CylinderGeometry(w * 0.15, w * 0.17, h * 0.38, 32, 1, true), glass, -w * 0.12, h * 0.26, d * 0.6);
+      break;
+    }
+    case "pour": {
+      add(rb(w, h * 0.06, d, 4), body, 0, h * 0.03, d / 2);
+      add(rb(w, h, d * 0.5, 8), body, 0, h / 2, d * 0.25);
+      add(rb(w, h * 0.26, d, 8), body, 0, h * 0.87, d / 2);
+      add(new THREE.CylinderGeometry(w * 0.32, w * 0.32, 3, 40), metal, 0, h * 0.062, d * 0.7);
+      const ring = add(new THREE.TorusGeometry(w * 0.12, 2.4, 10, 40), glow, 0, h * 0.87, d + 1);
+      ring.castShadow = false;
+      break;
+    }
+    default:
+      add(rb(w, h, d, 10), body, 0, h / 2, d / 2);
+      add(rb(w * 0.5, h * 0.3, 10, 4), dark, 0, h * 0.25, d);
+  }
   return g;
 }
 

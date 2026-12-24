@@ -117,7 +117,7 @@ export function spaceOf(s: State): Space {
 export function machineOf(s: State) {
   const m = MACHINES.find((x) => x.id === s.machine) || MACHINES[0];
   if (m.id === "none") return null;
-  return { label: m.label, w: m.id === "custom" ? s.machineW : m.w, h: m.h, d: m.d };
+  return { label: m.brand ? `${m.brand} ${m.label}` : m.label, w: m.id === "custom" ? s.machineW : m.w, h: m.h, d: m.d, kind: m.kind, body: m.body };
 }
 
 export function bedOf(s: State): Bed & { label: string } {

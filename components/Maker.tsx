@@ -183,14 +183,26 @@ export default function Maker({ s, set, go }: Props) {
                 Nothing above it (no cabinet or shelf)
               </label>
               <h3>Is a machine already there?</h3>
-              <div className="chips">
+              <div className="machines">
                 {MACHINES.map((m) => (
-                  <Chip key={m.id} on={s.machine === m.id} onClick={() => set({ machine: m.id })}>
-                    {m.label}
-                    {m.id === "xbloom" ? " · 170 mm" : ""}
-                  </Chip>
+                  <button key={m.id} type="button" className={"machineBtn" + (s.machine === m.id ? " on" : "")} aria-pressed={s.machine === m.id} onClick={() => set({ machine: m.id })}>
+                    {m.brand && <small>{m.brand}</small>}
+                    <b>{m.label}</b>
+                    {m.w > 0 && m.id !== "custom" && <small>{m.w} × {m.d} × {m.h} mm</small>}
+                  </button>
                 ))}
               </div>
+              {s.machine !== "none" && s.machine !== "custom" && <p className="mm">Sizes from each maker&apos;s own page. Measure yours if it has a different model number.</p>}
+              {machine && machine.d > s.space.d && (
+                <p className="machineWarn">
+                  Your {machine.label} is {machine.d} mm deep, so it sticks out past your {s.space.d} mm space. Check the depth you measured.
+                </p>
+              )}
+              {machine && s.space.h > 0 && machine.h > s.space.h && (
+                <p className="machineWarn">
+                  Your {machine.label} is {machine.h} mm high, taller than your {s.space.h} mm space.
+                </p>
+              )}
               {s.machine === "custom" && <Num id="mw" label="Machine width" value={s.machineW} min={80} max={800} onChange={(machineW) => set({ machineW })} />}
               <h3>Your printer</h3>
               <div className="chips">

@@ -224,10 +224,23 @@ export const OBJECTS: ObjectType[] = [
 export const OBJ = Object.fromEntries(OBJECTS.map((o) => [o.id, o])) as Record<string, ObjectType>;
 
 // Machines that already stand in the space and take some of its width.
-export const MACHINES = [
-  { id: "none", label: "Nothing", w: 0, d: 0, h: 0 },
-  { id: "xbloom", label: "xBloom Studio", w: 170, d: 204, h: 426 },
-  { id: "custom", label: "Other machine", w: 200, d: 250, h: 350 },
+// Sizes in mm (w = width, d = depth, h = height) from each maker's own page
+// or spec sheet, checked Dec 2026. kind picks the 3D shape; body its colour.
+export type MachineKind = "pour" | "pod" | "espresso" | "auto" | "filter" | "box";
+export type Machine = { id: string; label: string; brand?: string; w: number; d: number; h: number; kind: MachineKind; body: string };
+export const MACHINES: Machine[] = [
+  { id: "none", label: "Nothing", w: 0, d: 0, h: 0, kind: "box", body: "#2b2d31" },
+  { id: "xbloom", label: "xBloom Studio", brand: "xBloom", w: 170, d: 204, h: 426, kind: "pour", body: "#2b2d31" },
+  { id: "vertuopop", label: "Vertuo Pop", brand: "Nespresso", w: 136, d: 426, h: 250, kind: "pod", body: "#4f9a88" },
+  { id: "essenzamini", label: "Essenza Mini", brand: "Nespresso", w: 84, d: 330, h: 203, kind: "pod", body: "#b3262e" },
+  { id: "geniosplus", label: "Genio S Plus", brand: "Dolce Gusto", w: 121, d: 276, h: 273, kind: "pod", body: "#1f2023" },
+  { id: "dedica", label: "Dedica EC685", brand: "De'Longhi", w: 149, d: 330, h: 305, kind: "espresso", body: "#c9ccd1" },
+  { id: "bambinoplus", label: "Bambino Plus", brand: "Breville / Sage", w: 196, d: 320, h: 300, kind: "espresso", body: "#c9ccd1" },
+  { id: "baristaexpress", label: "Barista Express", brand: "Breville / Sage", w: 338, d: 313, h: 407, kind: "espresso", body: "#c9ccd1" },
+  { id: "magnificas", label: "Magnifica S", brand: "De'Longhi", w: 239, d: 432, h: 351, kind: "auto", body: "#2b2d31" },
+  { id: "philips2200", label: "Series 2200 LatteGo", brand: "Philips", w: 246, d: 433, h: 371, kind: "auto", body: "#1f2023" },
+  { id: "moccamaster", label: "KBG Select", brand: "Moccamaster", w: 320, d: 170, h: 360, kind: "filter", body: "#c9ccd1" },
+  { id: "custom", label: "Other machine", w: 200, d: 250, h: 350, kind: "box", body: "#2b2d31" },
 ];
 
 export const PRINTERS = [
