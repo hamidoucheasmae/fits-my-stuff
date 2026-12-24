@@ -355,7 +355,7 @@ export default function ThreeView({ model, color, name, showItems }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const kit = useRef<Kit | null>(null);
   const [ready, setReady] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState<"" | "webgl" | "error">("");
 
   useEffect(() => {
     let stop = false;
@@ -363,6 +363,11 @@ export default function ThreeView({ model, color, name, showItems }: Props) {
     let ro: ResizeObserver | null = null;
     (async () => {
       try {
+        const probe = document.createElement("canvas");
+        if (!probe.getContext("webgl2") && !probe.getContext("webgl")) {
+          setFailed("webgl");
+          return;
+        }
         const THREE = await import("three");
         const { OrbitControls } = await import("three/examples/jsm/controls/OrbitControls.js");
         const { RoundedBoxGeometry } = await import("three/examples/jsm/geometries/RoundedBoxGeometry.js");
@@ -434,8 +439,9 @@ export default function ThreeView({ model, color, name, showItems }: Props) {
         };
         loop();
         setReady(true);
-      } catch {
-        if (!stop) setFailed(true);
+      } catch (e) {
+        console.error("3D view", e);
+        if (!stop) setFailed("error");
       }
     })();
     return () => {
@@ -461,7 +467,17 @@ export default function ThreeView({ model, color, name, showItems }: Props) {
     k.dirty = true;
   }, [ready, model, color, showItems]);
 
-  if (failed) return <Iso model={model} color={color} name={name} showItems={showItems} />;
+  if (failed)
+    return (
+      <>
+        <Iso model={model} color={color} name={name} showItems={showItems} />
+        <p className="threeOff">
+          {failed === "webgl"
+            ? "This browser can't show the real 3D view (WebGL is off), so here is the drawn one."
+            : "The real 3D view didn't load, so here is the drawn one."}
+        </p>
+      </>
+    );
 
   return (
     <div className="three">
