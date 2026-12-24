@@ -1,3 +1,5 @@
+"use client";
+import { useState } from "react";
 import type { Design } from "@/lib/designs";
 import type { Space } from "@/lib/layout";
 
@@ -30,8 +32,16 @@ export default function DesignRow({ d, size, space }: { d: Design; size?: string
   const room = space ? space.w - space.reserveW : 0;
   const fitsSpace = space && w > 0 && dp > 0 ? w <= room && dp <= space.d : null;
   const lic = d.lic ? LIC[d.lic] : ["Check the licence", "lic-q"];
+  const [broken, setBroken] = useState(false);
+  const photo = d.img && !broken ? d.img + "?x-oss-process=image/resize,w_320/ignore-error,1" : "";
   return (
     <a className="design" href={d.url} target="_blank" rel="noopener noreferrer">
+      {photo ? (
+        <span className="tile photo">
+          <img src={photo} alt={"Photo of " + d.title + " by its designer"} loading="lazy" referrerPolicy="no-referrer" onError={() => setBroken(true)} />
+          <em>{d.site}</em>
+        </span>
+      ) : (
       <span className="tile" style={{ background: k[2] }}>
         <svg width="46" height="50" viewBox="0 0 64 68" aria-hidden="true">
           <g stroke="#16181D" strokeWidth="2.5" strokeLinejoin="round">
@@ -40,6 +50,7 @@ export default function DesignRow({ d, size, space }: { d: Design; size?: string
           </g>
         </svg>
       </span>
+      )}
       <span className="dBody">
         <b>{d.title}</b>
         <span className="by">

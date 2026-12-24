@@ -6,7 +6,7 @@ import { SHAPES, build, bestFit, type Model } from "@/lib/layout";
 import { itemsOf, spaceOf, machineOf, bedOf, colorOf, type State } from "@/lib/state";
 import { ObjectIcon } from "./Art";
 import FrontView from "./FrontView";
-import Iso from "./Iso";
+import ThreeView from "./ThreeView";
 import BedView from "./BedView";
 import DesignRow from "./DesignRow";
 
@@ -120,11 +120,11 @@ export default function Maker({ s, set, go }: Props) {
             <span className="shapeName">{model ? SHAPES.find((x) => x.id === chosen)?.label : ""}</span>
           </div>
           {step === 5 && model ? (
-            <Iso model={model} color={color} name={s.name} showItems={s.showItems} />
+            <ThreeView model={model} color={color} name={s.name} showItems={s.showItems} />
           ) : (
             <FrontView model={model} space={space} machine={machine} color={color} />
           )}
-          <p className="stageNote">{step === 5 ? "Drawn 3D view, worked out in millimetres." : "Front view, to scale. Dashed box = your space."}</p>
+          <p className="stageNote">{step === 5 ? "Real 3D view to scale. Drag to turn it, pinch or scroll to zoom." : "Front view, to scale. Dashed box = your space."}</p>
         </div>
 
         <div className="panel">
