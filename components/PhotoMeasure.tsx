@@ -105,7 +105,7 @@ export default function PhotoMeasure({ name, onUse, onClose }: Props) {
           <svg width="230" height="120" viewBox="0 0 230 120" aria-hidden="true">
             <g stroke="#16181d" strokeWidth="2.5" strokeLinejoin="round">
               <path d="M4 112H226" />
-              <path d="M30 112V70H88V112Z" fill="#2743e0" />
+              <path d="M30 112V70H88V112Z" fill="#16181d" />
               <path d="M36 80H72M36 90H60" stroke="#fff" />
               <path d="M124 112V40Q124 26 138 26H170Q184 26 184 40V112Z" fill="#ff8a3d" />
               <path d="M184 52Q206 52 206 72T184 92" fill="none" strokeWidth="6" />
@@ -123,7 +123,7 @@ export default function PhotoMeasure({ name, onUse, onClose }: Props) {
         </div>
       ) : (
         <>
-          <p className="pmHint">Drag the blue box over the card and the orange box around your {name.toLowerCase()}. Drag a corner to resize.</p>
+          <p className="pmHint">Drag the dark box over the card and the orange box around your {name.toLowerCase()}. Drag a corner to resize.</p>
           <div className="pmFrame" ref={frame}>
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={url} alt={`Your photo of the ${name.toLowerCase()} with a card`} onLoad={(e) => loaded(e.currentTarget)} draggable={false} />

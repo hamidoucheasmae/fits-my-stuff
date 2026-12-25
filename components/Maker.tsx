@@ -186,7 +186,7 @@ export default function Maker({ s, set, go }: Props) {
               <div className="machines">
                 {MACHINES.map((m) => (
                   <button key={m.id} type="button" className={"machineBtn" + (s.machine === m.id ? " on" : "")} aria-pressed={s.machine === m.id} onClick={() => set({ machine: m.id })}>
-                    {m.brand && <small>{m.brand}</small>}
+                    {m.brand && !m.label.startsWith(m.brand) && <small>{m.brand}</small>}
                     <b>{m.label}</b>
                     {m.w > 0 && m.id !== "custom" && <small>{m.w} × {m.d} × {m.h} mm</small>}
                   </button>

@@ -1,6 +1,16 @@
 "use client";
+import { useMemo } from "react";
 import { DESIGNS } from "@/lib/designs";
 import { OBJECTS } from "@/lib/objects";
+import { bestFit, build } from "@/lib/layout";
+import { DEFAULT, itemsOf, spaceOf, bedOf, colorOf, machineOf } from "@/lib/state";
+import ThreeView from "./ThreeView";
+import FrontView from "./FrontView";
+
+// The hero shows a real coffee corner in 3D: a 60 cm spot under a cabinet,
+// an xBloom already there, and an organizer grown around a moka pot,
+// tamper, cups and beans.
+const DEMO = { ...DEFAULT, machine: "xbloom", picked: ["moka", "tamper", "cups", "beans", "jug", "spoons"] };
 
 const ROOMS = [
   { id: "coffee", name: "Coffee", live: true, art: "M20 54L24 38H40L44 54ZM22 36L26 24H38L42 36ZM30 24V18H34V24M42 28H48V36H43" },
@@ -12,6 +22,14 @@ const ROOMS = [
 ];
 
 export default function Home({ go }: { go: (v: string) => void }) {
+  const demo = useMemo(() => {
+    const items = itemsOf(DEMO);
+    const space = spaceOf(DEMO);
+    const bed = bedOf(DEMO);
+    const fit = bestFit(items, space, bed, true);
+    const shape = fit.best ? fit.best.shape : "steps";
+    return { model: build(items, shape, space, bed, true), space, machine: machineOf(DEMO), color: colorOf(DEMO) };
+  }, []);
   return (
     <>
       <section className="hero">
@@ -40,22 +58,32 @@ export default function Home({ go }: { go: (v: string) => void }) {
             </li>
           </ul>
         </div>
-        <div className="house" aria-label="Pick a room">
-          <svg viewBox="0 0 360 120" className="roof" aria-hidden="true">
-            <path d="M14 116L180 10L346 116Z" fill="var(--blue)" stroke="var(--ink)" strokeWidth="5" strokeLinejoin="round" />
-            <rect x="250" y="30" width="34" height="50" fill="var(--pink)" stroke="var(--ink)" strokeWidth="5" />
-          </svg>
-          <div className="rooms">
-            {ROOMS.map((r) => (
-              <button key={r.id} type="button" className={r.live ? "room live" : "room"} disabled={!r.live} onClick={() => r.live && go("make")}>
-                <svg viewBox="0 0 64 64" aria-hidden="true">
-                  <path d={r.art} fill={r.live ? "#fff" : "none"} stroke="var(--ink)" strokeWidth="3" strokeLinejoin="round" strokeLinecap="round" />
-                </svg>
-                <b>{r.name}</b>
-                <small>{r.live ? "Open" : "Soon"}</small>
-              </button>
-            ))}
-          </div>
+        <div className="heroStage">
+          <ThreeView
+            model={demo.model}
+            space={demo.space}
+            machine={demo.machine}
+            color={demo.color}
+            name="A coffee station organizer"
+            showItems
+            focus="space"
+            fallback={<FrontView model={demo.model} space={demo.space} machine={demo.machine} color={demo.color} />}
+          />
+        </div>
+      </section>
+
+      <section className="roomsBlock" aria-labelledby="rooms-h">
+        <h2 id="rooms-h">Pick a room</h2>
+        <div className="rooms">
+          {ROOMS.map((r) => (
+            <button key={r.id} type="button" className={r.live ? "room live" : "room"} disabled={!r.live} onClick={() => r.live && go("make")}>
+              <svg viewBox="0 0 64 64" aria-hidden="true">
+                <path d={r.art} fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" />
+              </svg>
+              <b>{r.name}</b>
+              <small>{r.live ? "Open now" : "Coming soon"}</small>
+            </button>
+          ))}
         </div>
       </section>
 
@@ -90,7 +118,7 @@ export default function Home({ go }: { go: (v: string) => void }) {
           <h2>Print went wrong?</h2>
           <p>Tap the drawing that looks like your print. Get one fix at a time.</p>
         </div>
-        <button type="button" className="ghost onDark" onClick={() => go("doctor")}>
+        <button type="button" className="primary" onClick={() => go("doctor")}>
           Open Print Doctor
         </button>
       </section>
@@ -107,7 +135,7 @@ function HowArt({ k }: { k: string }) {
   };
   return (
     <svg viewBox="0 0 64 64" width="64" height="64" aria-hidden="true">
-      <path d={p[k]} fill="none" stroke="var(--ink)" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" />
+      <path d={p[k]} fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   );
 }

@@ -42,11 +42,11 @@ export default function DesignRow({ d, size, space }: { d: Design; size?: string
           <em>{d.site}</em>
         </span>
       ) : (
-      <span className="tile" style={{ background: k[2] }}>
+      <span className="tile" style={{ background: "var(--sunk)" }}>
         <svg width="46" height="50" viewBox="0 0 64 68" aria-hidden="true">
           <g stroke="#16181D" strokeWidth="2.5" strokeLinejoin="round">
             <path d={k[1]} fill="#fff" />
-            <path d={k[0]} fill={k[3]} />
+            <path d={k[0]} fill="var(--accent)" />
           </g>
         </svg>
       </span>

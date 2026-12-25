@@ -420,7 +420,7 @@ function buildWorld(k: Kit, p: Props) {
 
   // Your space: a dashed box, and the cabinet above it when there is one
   const spaceTop = openTop ? 0 : space.h;
-  world.add(dashedBox(THREE, left, left + space.w, 0, spaceTop, 0, space.d, bad ? "#f0447a" : "#2743e0", !openTop));
+  world.add(dashedBox(THREE, left, left + space.w, 0, spaceTop, 0, space.d, bad ? "#c4153f" : "#16181d", !openTop));
   if (!openTop) {
     const cab = new THREE.Mesh(
       new RoundedBox(space.w + 60, 300, space.d, 3, 6),
